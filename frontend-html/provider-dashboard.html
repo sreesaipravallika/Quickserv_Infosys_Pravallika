@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Provider Dashboard - QuickServ</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="navbar"></div>
+
+    <div class="container">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+            <h1>Provider Dashboard</h1>
+            <button class="btn btn-secondary" onclick="toggleAvailability()" id="availability-btn">
+                Toggle Availability
+            </button>
+        </div>
+
+        <!-- Provider Info Card -->
+        <div class="card">
+            <div class="card-header">Your Profile</div>
+            <div class="grid grid-3">
+                <div>
+                    <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Business Name</p>
+                    <p style="font-weight: 600;" id="business-name">-</p>
+                </div>
+                <div>
+                    <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Service Category</p>
+                    <p style="font-weight: 600;" id="service-category">-</p>
+                </div>
+                <div>
+                    <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Status</p>
+                    <span class="badge" id="availability-badge">-</span>
+                </div>
+                <div>
+                    <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Average Rating</p>
+                    <div id="rating-display"></div>
+                </div>
+                <div>
+                    <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Service Charge</p>
+                    <p style="font-weight: 600; color: var(--primary-color);" id="service-charge">-</p>
+                </div>
+                <div>
+                    <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Experience</p>
+                    <p style="font-weight: 600;" id="experience">-</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats Section -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Total Bookings</div>
+                <div class="stat-value" id="total-bookings">0</div>
+            </div>
+            <div class="stat-card warning">
+                <div class="stat-label">Pending Bookings</div>
+                <div class="stat-value" id="pending-bookings">0</div>
+            </div>
+            <div class="stat-card success">
+                <div class="stat-label">Completed</div>
+                <div class="stat-value" id="completed-bookings">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Reviews</div>
+                <div class="stat-value" id="total-reviews">0</div>
+            </div>
+        </div>
+
+        <!-- Filter Bookings -->
+        <div class="card">
+            <div class="card-header">Manage Bookings</div>
+            <div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
+                <button class="btn btn-outline btn-sm filter-btn active" data-status="all" onclick="filterBookings('all')">
+                    All
+                </button>
+                <button class="btn btn-outline btn-sm filter-btn" data-status="PENDING" onclick="filterBookings('PENDING')">
+                    Pending
+                </button>
+                <button class="btn btn-outline btn-sm filter-btn" data-status="CONFIRMED" onclick="filterBookings('CONFIRMED')">
+                    Confirmed
+                </button>
+                <button class="btn btn-outline btn-sm filter-btn" data-status="IN_PROGRESS" onclick="filterBookings('IN_PROGRESS')">
+                    In Progress
+                </button>
+                <button class="btn btn-outline btn-sm filter-btn" data-status="COMPLETED" onclick="filterBookings('COMPLETED')">
+                    Completed
+                </button>
+            </div>
+
+            <div id="bookings-container">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Update Booking Status Modal -->
+    <div id="status-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">Update Booking Status</h2>
+                <button class="modal-close" onclick="closeStatusModal()">&times;</button>
+            </div>
+
+            <div id="modal-alert"></div>
+
+            <form id="status-form">
+                <input type="hidden" id="booking-id">
+
+                <div class="form-group">
+                    <label class="form-label">Customer</label>
+                    <div id="customer-info" class="form-input" style="background-color: var(--light-color);"></div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Service Details</label>
+                    <div id="service-info" class="form-input" style="background-color: var(--light-color);"></div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="new-status">New Status</label>
+                    <select id="new-status" class="form-select" required>
+                        <option value="">Select status</option>
+                        <option value="CONFIRMED">Confirm Booking</option>
+                        <option value="IN_PROGRESS">Mark as In Progress</option>
+                        <option value="COMPLETED">Mark as Completed</option>
+                        <option value="CANCELLED">Cancel Booking</option>
+                        <option value="REJECTED">Reject Booking</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="notes">Notes (Optional)</label>
+                    <textarea 
+                        id="notes" 
+                        class="form-textarea" 
+                        placeholder="Add any notes for the customer"
+                        rows="3"
+                    ></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%;" id="update-status-btn">
+                    Update Status
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script>
+        // Protect page - only providers
+        if (!auth.requireRole(USER_ROLES.PROVIDER)) {
+            // Will redirect automatically
+        }
+
+        const user = auth.getCurrentUser();
+        let allBookings = [];
+        let currentFilter = 'all';
+
+        // Load navbar
+        document.getElementById('navbar').innerHTML = createNavbar('dashboard');
+        loadNotificationCount();
+
+        // Initialize page
+        async function initializePage() {
+            await Promise.all([
+                loadProviderInfo(),
+                loadStats(),
+                loadBookings()
+            ]);
+        }
+
+        // Load provider info
+        async function loadProviderInfo() {
+            try {
+                const response = await api.getCurrentUser();
+                
+                if (response.success && response.data) {
+                    const provider = response.data;
+                    
+                    document.getElementById('business-name').textContent = provider.businessName || provider.name;
+                    document.getElementById('service-category').textContent = provider.serviceCategory || 'N/A';
+                    document.getElementById('service-charge').textContent = formatCurrency(provider.serviceCharge || 0);
+                    document.getElementById('experience').textContent = provider.experience ? `${provider.experience} years` : 'N/A';
+                    
+                    // Availability status
+                    const availabilityBadge = document.getElementById('availability-badge');
+                    if (provider.isAvailable) {
+                        availabilityBadge.textContent = 'Available';
+                        availabilityBadge.className = 'badge badge-success';
+                    } else {
+                        availabilityBadge.textContent = 'Not Available';
+                        availabilityBadge.className = 'badge badge-danger';
+                    }
+
+                    // Rating
+                    const rating = Math.round(provider.averageRating || 0);
+                    document.getElementById('rating-display').innerHTML = `
+                        ${generateStarRating(rating)}
+                        <span style="color: var(--text-secondary); font-size: 0.875rem; margin-left: 0.5rem;">
+                            ${provider.averageRating ? provider.averageRating.toFixed(1) : '0.0'} (${provider.totalReviews || 0} reviews)
+                        </span>
+                    `;
+                }
+            } catch (error) {
+                console.error('Failed to load provider info:', error);
+            }
+        }
+
+        // Toggle availability
+        async function toggleAvailability() {
+            const btn = document.getElementById('availability-btn');
+            btn.disabled = true;
+            btn.textContent = 'Updating...';
+
+            try {
+                const response = await api.toggleAvailability();
+                
+                if (response.success) {
+                    showToast('Availability updated successfully!', 'success');
+                    await loadProviderInfo();
+                } else {
+                    showToast('Failed to update availability', 'error');
+                }
+            } catch (error) {
+                showToast('Error updating availability', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Toggle Availability';
+            }
+        }
+
+        // Load statistics
+        async function loadStats() {
+            try {
+                const response = await api.getProviderBookings(user.id);
+                
+                if (response.success) {
+                    const bookings = response.data || [];
+                    
+                    document.getElementById('total-bookings').textContent = bookings.length;
+                    
+                    const pending = bookings.filter(b => b.status === 'PENDING').length;
+                    document.getElementById('pending-bookings').textContent = pending;
+                    
+                    const completed = bookings.filter(b => b.status === 'COMPLETED').length;
+                    document.getElementById('completed-bookings').textContent = completed;
+                }
+
+                // Load reviews count
+                const reviewsResponse = await api.getProviderReviews(user.id);
+                if (reviewsResponse.success && reviewsResponse.data) {
+                    document.getElementById('total-reviews').textContent = reviewsResponse.data.length;
+                }
+            } catch (error) {
+                console.error('Failed to load stats:', error);
+            }
+        }
+
+        // Load bookings
+        async function loadBookings() {
+            const container = document.getElementById('bookings-container');
+            container.innerHTML = '<div class="spinner"></div>';
+
+            try {
+                const response = await api.getProviderBookings(user.id);
+                
+                if (response.success && response.data) {
+                    allBookings = response.data;
+                    displayBookings(allBookings);
+                } else {
+                    container.innerHTML = '<p class="alert alert-error">Failed to load bookings</p>';
+                }
+            } catch (error) {
+                console.error('Failed to load bookings:', error);
+                container.innerHTML = '<p class="alert alert-error">Error loading bookings</p>';
+            }
+        }
+
+        // Display bookings
+        function displayBookings(bookings) {
+            const container = document.getElementById('bookings-container');
+            
+            if (bookings.length === 0) {
+                container.innerHTML = '<p class="text-center" style="color: var(--text-secondary); padding: 2rem;">No bookings found</p>';
+                return;
+            }
+
+            container.innerHTML = `
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Customer</th>
+                            <th>Service</th>
+                            <th>Date & Time</th>
+                            <th>Location</th>
+                            <th>Status</th>
+                            <th>Payment</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${bookings.map(booking => `
+                            <tr>
+                                <td>#${booking.id}</td>
+                                <td>
+                                    <div>${booking.customerName}</div>
+                                    <div style="font-size: 0.875rem; color: var(--text-secondary);">${booking.customerPhone}</div>
+                                </td>
+                                <td>
+                                    <div>${booking.serviceType}</div>
+                                    ${booking.description ? `<div style="font-size: 0.875rem; color: var(--text-secondary);">${truncateText(booking.description, 50)}</div>` : ''}
+                                </td>
+                                <td>
+                                    <div>${formatDate(booking.serviceDate)}</div>
+                                    <div style="font-size: 0.875rem; color: var(--text-secondary);">${booking.time}</div>
+                                </td>
+                                <td>${truncateText(booking.location, 30)}</td>
+                                <td><span class="badge ${getBookingStatusClass(booking.status)}">${booking.status}</span></td>
+                                <td><span class="badge ${getPaymentStatusClass(booking.paymentStatus)}">${booking.paymentStatus}</span></td>
+                                <td>
+                                    <button class="btn btn-outline btn-sm" onclick='openStatusModal(${JSON.stringify(booking)})'>
+                                        Update
+                                    </button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        // Filter bookings
+        function filterBookings(status) {
+            currentFilter = status;
+            
+            // Update button states
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.querySelector(`[data-status="${status}"]`).classList.add('active');
+
+            // Filter bookings
+            let filtered = allBookings;
+            if (status !== 'all') {
+                filtered = allBookings.filter(b => b.status === status);
+            }
+
+            displayBookings(filtered);
+        }
+
+        // Open status modal
+        function openStatusModal(booking) {
+            document.getElementById('booking-id').value = booking.id;
+            document.getElementById('customer-info').textContent = 
+                `${booking.customerName} - ${booking.customerPhone} - ${booking.customerEmail}`;
+            document.getElementById('service-info').textContent = 
+                `${booking.serviceType} on ${formatDate(booking.serviceDate)} at ${booking.time}`;
+            
+            // Prefill current status
+            document.getElementById('new-status').value = '';
+            
+            document.getElementById('status-modal').classList.add('active');
+        }
+
+        // Close status modal
+        function closeStatusModal() {
+            document.getElementById('status-modal').classList.remove('active');
+            document.getElementById('status-form').reset();
+            document.getElementById('modal-alert').innerHTML = '';
+        }
+
+        // Handle status form submission
+        document.getElementById('status-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const submitBtn = document.getElementById('update-status-btn');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Updating...';
+
+            const bookingId = document.getElementById('booking-id').value;
+            const status = document.getElementById('new-status').value;
+            const notes = document.getElementById('notes').value;
+
+            try {
+                const response = await api.updateBookingStatus(bookingId, status, notes);
+                
+                if (response.success) {
+                    showToast('Booking status updated successfully!', 'success');
+                    closeStatusModal();
+                    await Promise.all([loadStats(), loadBookings()]);
+                } else {
+                    document.getElementById('modal-alert').innerHTML = `
+                        <div class="alert alert-error">${response.message || 'Failed to update status'}</div>
+                    `;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Update Status';
+                }
+            } catch (error) {
+                document.getElementById('modal-alert').innerHTML = `
+                    <div class="alert alert-error">${error.message || 'Error updating status'}</div>
+                `;
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Update Status';
+            }
+        });
+
+        // Initialize on page load
+        initializePage();
+
+        // Refresh bookings every 30 seconds
+        setInterval(() => {
+            loadBookings();
+            loadNotificationCount();
+        }, 30000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+package com.quickserv.repository;
+
+import com.quickserv.entity.Review;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface ReviewRepository extends JpaRepository<Review, Long> {
+    
+    List<Review> findByProviderId(Long providerId);
+    
+    List<Review> findByCustomerId(Long customerId);
+    
+    Optional<Review> findByBookingId(Long bookingId);
+    
+    boolean existsByBookingId(Long bookingId);
+    
+    List<Review> findByIsFlagged(Boolean isFlagged);
+    
+    @Query("SELECT r FROM Review r WHERE r.provider.id = :providerId ORDER BY r.createdAt DESC")
+    List<Review> findProviderReviewsOrderByDate(@Param("providerId") Long providerId);
+    
+    @Query("SELECT AVG(r.rating) FROM Review r WHERE r.provider.id = :providerId")
+    Double getAverageRatingForProvider(@Param("providerId") Long providerId);
+    
+    @Query("SELECT COUNT(r) FROM Review r WHERE r.provider.id = :providerId")
+    Long countReviewsByProvider(@Param("providerId") Long providerId);
+    
+    @Query("SELECT r FROM Review r WHERE r.provider.id = :providerId AND r.rating >= :minRating")
+    List<Review> findProviderReviewsByMinRating(@Param("providerId") Long providerId, 
+                                                @Param("minRating") Integer minRating);
+}

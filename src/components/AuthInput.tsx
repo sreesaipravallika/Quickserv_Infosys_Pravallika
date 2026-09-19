@@ -36,8 +36,14 @@ export default function AuthInput({
           placeholder={placeholder}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          autoComplete={autoComplete}
+          autoComplete={autoComplete || "off"}
           className={`ai-input${error ? " ai-input-err" : ""}`}
+          spellCheck="false"
+          data-form-type="other"
+          data-lpignore="true"
+          data-1p-ignore="true"
+          autoCapitalize="off"
+          autoCorrect="off"
         />
         {isPassword && (
           <button

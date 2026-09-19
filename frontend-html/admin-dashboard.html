@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - QuickServ</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="navbar"></div>
+
+    <div class="container">
+        <h1>Admin Dashboard</h1>
+
+        <!-- Stats Section -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Total Users</div>
+                <div class="stat-value" id="total-users">0</div>
+            </div>
+            <div class="stat-card success">
+                <div class="stat-label">Total Bookings</div>
+                <div class="stat-value" id="total-bookings">0</div>
+            </div>
+            <div class="stat-card warning">
+                <div class="stat-label">Total Revenue</div>
+                <div class="stat-value" id="total-revenue">₹0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Active Providers</div>
+                <div class="stat-value" id="active-providers">0</div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('users')">Users Management</button>
+            <button class="tab-btn" onclick="switchTab('bookings')">Bookings Management</button>
+            <button class="tab-btn" onclick="switchTab('analytics')">Analytics</button>
+        </div>
+
+        <!-- Users Management Tab -->
+        <div id="users-tab" class="tab-content active">
+            <div class="card">
+                <div class="card-header">Manage Users</div>
+                
+                <div class="grid grid-2" style="margin-bottom: 1rem;">
+                    <div class="form-group">
+                        <input 
+                            type="text" 
+                            id="search-users" 
+                            class="form-input" 
+                            placeholder="Search by name, email, or phone"
+                            onkeyup="searchUsers()"
+                        >
+                    </div>
+                    <div class="form-group">
+                        <select id="filter-role" class="form-select" onchange="filterUsersByRole()">
+                            <option value="">All Roles</option>
+                            <option value="CUSTOMER">Customers</option>
+                            <option value="PROVIDER">Providers</option>
+                            <option value="ADMIN">Admins</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="users-container">
+                    <div class="spinner"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bookings Management Tab -->
+        <div id="bookings-tab" class="tab-content">
+            <div class="card">
+                <div class="card-header">Manage Bookings</div>
+                
+                <div style="display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap;">
+                    <button class="btn btn-outline btn-sm filter-btn active" data-status="all" onclick="filterBookings('all')">
+                        All
+                    </button>
+                    <button class="btn btn-outline btn-sm filter-btn" data-status="PENDING" onclick="filterBookings('PENDING')">
+                        Pending
+                    </button>
+                    <button class="btn btn-outline btn-sm filter-btn" data-status="CONFIRMED" onclick="filterBookings('CONFIRMED')">
+                        Confirmed
+                    </button>
+                    <button class="btn btn-outline btn-sm filter-btn" data-status="IN_PROGRESS" onclick="filterBookings('IN_PROGRESS')">
+                        In Progress
+                    </button>
+                    <button class="btn btn-outline btn-sm filter-btn" data-status="COMPLETED" onclick="filterBookings('COMPLETED')">
+                        Completed
+                    </button>
+                    <button class="btn btn-outline btn-sm filter-btn" data-status="CANCELLED" onclick="filterBookings('CANCELLED')">
+                        Cancelled
+                    </button>
+                </div>
+
+                <div id="bookings-container">
+                    <div class="spinner"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics Tab -->
+        <div id="analytics-tab" class="tab-content">
+            <div class="grid grid-2">
+                <div class="card">
+                    <div class="card-header">Revenue by Status</div>
+                    <div id="revenue-by-status"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">Users by Role</div>
+                    <div id="users-by-role"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">Top Providers</div>
+                    <div id="top-providers"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">Recent Activity</div>
+                    <div id="recent-activity"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Details Modal -->
+    <div id="user-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">User Details</h2>
+                <button class="modal-close" onclick="closeUserModal()">&times;</button>
+            </div>
+
+            <div id="user-details"></div>
+
+            <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                <button class="btn btn-danger" onclick="toggleUserStatus()" id="toggle-status-btn">
+                    Deactivate User
+                </button>
+                <button class="btn btn-outline" onclick="closeUserModal()">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Booking Details Modal -->
+    <div id="booking-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">Booking Details</h2>
+                <button class="modal-close" onclick="closeBookingModal()">&times;</button>
+            </div>
+
+            <div id="booking-details"></div>
+
+            <button class="btn btn-outline" onclick="closeBookingModal()" style="width: 100%; margin-top: 1.5rem;">
+                Close
+            </button>
+        </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script>
+        // Protect page - only admins
+        if (!auth.requireRole(USER_ROLES.ADMIN)) {
+            // Will redirect automatically
+        }
+
+        let allUsers = [];
+        let allBookings = [];
+        let currentBookingFilter = 'all';
+        let selectedUser = null;
+
+        // Load navbar
+        document.getElementById('navbar').innerHTML = createNavbar('dashboard');
+        loadNotificationCount();
+
+        // Initialize page
+        async function initializePage() {
+            await loadStats();
+            await loadUsers();
+            await loadBookings();
+            await loadAnalytics();
+        }
+
+        // Load statistics
+        async function loadStats() {
+            try {
+                // Load users
+                const usersResponse = await api.getAllUsers();
+                if (usersResponse.success && usersResponse.data) {
+                    const users = usersResponse.data;
+                    document.getElementById('total-users').textContent = users.length;
+                    
+                    const activeProviders = users.filter(u => 
+                        u.role === 'PROVIDER' && u.isAvailable
+                    ).length;
+                    document.getElementById('active-providers').textContent = activeProviders;
+                }
+
+                // Load bookings
+                const bookingsResponse = await api.getAllBookings();
+                if (bookingsResponse.success && bookingsResponse.data) {
+                    const bookings = bookingsResponse.data;
+                    document.getElementById('total-bookings').textContent = bookings.length;
+                    
+                    // Calculate total revenue (from completed bookings)
+                    const totalRevenue = bookings
+                        .filter(b => b.status === 'COMPLETED' && b.paymentStatus === 'PAID')
+                        .reduce((sum, b) => sum + (b.serviceCharge || 0), 0);
+                    document.getElementById('total-revenue').textContent = formatCurrency(totalRevenue);
+                }
+            } catch (error) {
+                console.error('Failed to load stats:', error);
+            }
+        }
+
+        // Load users
+        async function loadUsers() {
+            const container = document.getElementById('users-container');
+            container.innerHTML = '<div class="spinner"></div>';
+
+            try {
+                const response = await api.getAllUsers();
+                
+                if (response.success && response.data) {
+                    allUsers = response.data;
+                    displayUsers(allUsers);
+                } else {
+                    container.innerHTML = '<p class="alert alert-error">Failed to load users</p>';
+                }
+            } catch (error) {
+                console.error('Failed to load users:', error);
+                container.innerHTML = '<p class="alert alert-error">Error loading users</p>';
+            }
+        }
+
+        // Display users
+        function displayUsers(users) {
+            const container = document.getElementById('users-container');
+            
+            if (users.length === 0) {
+                container.innerHTML = '<p class="text-center" style="color: var(--text-secondary); padding: 2rem;">No users found</p>';
+                return;
+            }
+
+            container.innerHTML = `
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Phone</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Joined</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${users.map(user => `
+                            <tr>
+                                <td>#${user.id}</td>
+                                <td>
+                                    <div>${user.name}</div>
+                                    ${user.businessName ? `<div style="font-size: 0.875rem; color: var(--text-secondary);">${user.businessName}</div>` : ''}
+                                </td>
+                                <td>${user.email}</td>
+                                <td>${user.phone}</td>
+                                <td><span class="badge ${getRoleBadgeClass(user.role)}">${user.role}</span></td>
+                                <td><span class="badge ${user.isActive ? 'badge-success' : 'badge-danger'}">${user.isActive ? 'Active' : 'Inactive'}</span></td>
+                                <td>${formatDate(user.createdAt)}</td>
+                                <td>
+                                    <button class="btn btn-outline btn-sm" onclick='openUserModal(${JSON.stringify(user)})'>
+                                        View
+                                    </button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        // Search users
+        function searchUsers() {
+            const searchTerm = document.getElementById('search-users').value.toLowerCase();
+            const roleFilter = document.getElementById('filter-role').value;
+
+            let filtered = allUsers;
+
+            if (searchTerm) {
+                filtered = filtered.filter(user => 
+                    user.name.toLowerCase().includes(searchTerm) ||
+                    user.email.toLowerCase().includes(searchTerm) ||
+                    user.phone.includes(searchTerm)
+                );
+            }
+
+            if (roleFilter) {
+                filtered = filtered.filter(user => user.role === roleFilter);
+            }
+
+            displayUsers(filtered);
+        }
+
+        // Filter users by role
+        function filterUsersByRole() {
+            searchUsers();
+        }
+
+        // Load bookings
+        async function loadBookings() {
+            const container = document.getElementById('bookings-container');
+            container.innerHTML = '<div class="spinner"></div>';
+
+            try {
+                const response = await api.getAllBookings();
+                
+                if (response.success && response.data) {
+                    allBookings = response.data;
+                    displayBookings(allBookings);
+                } else {
+                    container.innerHTML = '<p class="alert alert-error">Failed to load bookings</p>';
+                }
+            } catch (error) {
+                console.error('Failed to load bookings:', error);
+                container.innerHTML = '<p class="alert alert-error">Error loading bookings</p>';
+            }
+        }
+
+        // Display bookings
+        function displayBookings(bookings) {
+            const container = document.getElementById('bookings-container');
+            
+            if (bookings.length === 0) {
+                container.innerHTML = '<p class="text-center" style="color: var(--text-secondary); padding: 2rem;">No bookings found</p>';
+                return;
+            }
+
+            container.innerHTML = `
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Customer</th>
+                            <th>Provider</th>
+                            <th>Service</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Payment</th>
+                            <th>Amount</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${bookings.map(booking => `
+                            <tr>
+                                <td>#${booking.id}</td>
+                                <td>${booking.customerName}</td>
+                                <td>${booking.providerBusinessName || booking.providerName}</td>
+                                <td>${booking.serviceType}</td>
+                                <td>${formatDate(booking.serviceDate)}</td>
+                                <td><span class="badge ${getBookingStatusClass(booking.status)}">${booking.status}</span></td>
+                                <td><span class="badge ${getPaymentStatusClass(booking.paymentStatus)}">${booking.paymentStatus}</span></td>
+                                <td>${formatCurrency(booking.serviceCharge)}</td>
+                                <td>
+                                    <button class="btn btn-outline btn-sm" onclick='openBookingModal(${JSON.stringify(booking)})'>
+                                        View
+                                    </button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        // Filter bookings
+        function filterBookings(status) {
+            currentBookingFilter = status;
+            
+            // Update button states
+            document.querySelectorAll('#bookings-tab .filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.querySelector(`#bookings-tab [data-status="${status}"]`).classList.add('active');
+
+            // Filter bookings
+            let filtered = allBookings;
+            if (status !== 'all') {
+                filtered = allBookings.filter(b => b.status === status);
+            }
+
+            displayBookings(filtered);
+        }
+
+        // Load analytics
+        async function loadAnalytics() {
+            try {
+                // Revenue by status
+                const revenueByStatus = {};
+                allBookings.forEach(booking => {
+                    if (!revenueByStatus[booking.status]) {
+                        revenueByStatus[booking.status] = 0;
+                    }
+                    revenueByStatus[booking.status] += booking.serviceCharge || 0;
+                });
+
+                document.getElementById('revenue-by-status').innerHTML = Object.entries(revenueByStatus)
+                    .map(([status, amount]) => `
+                        <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
+                            <span>${status}</span>
+                            <span style="font-weight: 600;">${formatCurrency(amount)}</span>
+                        </div>
+                    `).join('');
+
+                // Users by role
+                const usersByRole = {};
+                allUsers.forEach(user => {
+                    usersByRole[user.role] = (usersByRole[user.role] || 0) + 1;
+                });
+
+                document.getElementById('users-by-role').innerHTML = Object.entries(usersByRole)
+                    .map(([role, count]) => `
+                        <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
+                            <span>${role}</span>
+                            <span style="font-weight: 600;">${count}</span>
+                        </div>
+                    `).join('');
+
+                // Top providers (by completed bookings)
+                const providerBookings = {};
+                allBookings
+                    .filter(b => b.status === 'COMPLETED')
+                    .forEach(booking => {
+                        const key = booking.providerId;
+                        if (!providerBookings[key]) {
+                            providerBookings[key] = {
+                                name: booking.providerBusinessName || booking.providerName,
+                                count: 0,
+                                revenue: 0
+                            };
+                        }
+                        providerBookings[key].count++;
+                        providerBookings[key].revenue += booking.serviceCharge || 0;
+                    });
+
+                const topProviders = Object.values(providerBookings)
+                    .sort((a, b) => b.count - a.count)
+                    .slice(0, 5);
+
+                document.getElementById('top-providers').innerHTML = topProviders.length > 0 
+                    ? topProviders.map(provider => `
+                        <div style="padding: 0.75rem 0; border-bottom: 1px solid var(--border-color);">
+                            <div style="font-weight: 600;">${provider.name}</div>
+                            <div style="display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--text-secondary); margin-top: 0.25rem;">
+                                <span>${provider.count} bookings</span>
+                                <span>${formatCurrency(provider.revenue)}</span>
+                            </div>
+                        </div>
+                    `).join('')
+                    : '<p style="color: var(--text-secondary); padding: 1rem 0;">No data available</p>';
+
+                // Recent activity (latest bookings)
+                const recentBookings = [...allBookings]
+                    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+                    .slice(0, 5);
+
+                document.getElementById('recent-activity').innerHTML = recentBookings.map(booking => `
+                    <div style="padding: 0.75rem 0; border-bottom: 1px solid var(--border-color);">
+                        <div style="font-weight: 600;">${booking.serviceType}</div>
+                        <div style="font-size: 0.875rem; color: var(--text-secondary); margin-top: 0.25rem;">
+                            ${booking.customerName} → ${booking.providerBusinessName || booking.providerName}
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 0.875rem; margin-top: 0.25rem;">
+                            <span class="badge ${getBookingStatusClass(booking.status)}">${booking.status}</span>
+                            <span>${formatDate(booking.createdAt)}</span>
+                        </div>
+                    </div>
+                `).join('');
+
+            } catch (error) {
+                console.error('Failed to load analytics:', error);
+            }
+        }
+
+        // Switch tabs
+        function switchTab(tabName) {
+            // Update tab buttons
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+
+            // Update tab content
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            document.getElementById(`${tabName}-tab`).classList.add('active');
+        }
+
+        // Open user modal
+        function openUserModal(user) {
+            selectedUser = user;
+            
+            document.getElementById('user-details').innerHTML = `
+                <div class="grid grid-2">
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Name</p>
+                        <p style="font-weight: 600;">${user.name}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Email</p>
+                        <p style="font-weight: 600;">${user.email}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Phone</p>
+                        <p style="font-weight: 600;">${user.phone}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Role</p>
+                        <p><span class="badge ${getRoleBadgeClass(user.role)}">${user.role}</span></p>
+                    </div>
+                    ${user.businessName ? `
+                        <div>
+                            <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Business Name</p>
+                            <p style="font-weight: 600;">${user.businessName}</p>
+                        </div>
+                    ` : ''}
+                    ${user.serviceCategory ? `
+                        <div>
+                            <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Service Category</p>
+                            <p style="font-weight: 600;">${user.serviceCategory}</p>
+                        </div>
+                    ` : ''}
+                    ${user.experience ? `
+                        <div>
+                            <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Experience</p>
+                            <p style="font-weight: 600;">${user.experience} years</p>
+                        </div>
+                    ` : ''}
+                    ${user.serviceCharge ? `
+                        <div>
+                            <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Service Charge</p>
+                            <p style="font-weight: 600; color: var(--primary-color);">${formatCurrency(user.serviceCharge)}</p>
+                        </div>
+                    ` : ''}
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Status</p>
+                        <p><span class="badge ${user.isActive ? 'badge-success' : 'badge-danger'}">${user.isActive ? 'Active' : 'Inactive'}</span></p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Joined Date</p>
+                        <p style="font-weight: 600;">${formatDate(user.createdAt)}</p>
+                    </div>
+                </div>
+            `;
+
+            const toggleBtn = document.getElementById('toggle-status-btn');
+            toggleBtn.textContent = user.isActive ? 'Deactivate User' : 'Activate User';
+            toggleBtn.className = user.isActive ? 'btn btn-danger' : 'btn btn-success';
+
+            document.getElementById('user-modal').classList.add('active');
+        }
+
+        // Close user modal
+        function closeUserModal() {
+            document.getElementById('user-modal').classList.remove('active');
+            selectedUser = null;
+        }
+
+        // Toggle user status
+        async function toggleUserStatus() {
+            if (!selectedUser) return;
+
+            const toggleBtn = document.getElementById('toggle-status-btn');
+            toggleBtn.disabled = true;
+            toggleBtn.textContent = 'Updating...';
+
+            try {
+                const response = await api.toggleUserStatus(selectedUser.id);
+                
+                if (response.success) {
+                    showToast('User status updated successfully!', 'success');
+                    closeUserModal();
+                    await loadUsers();
+                    await loadStats();
+                } else {
+                    showToast('Failed to update user status', 'error');
+                }
+            } catch (error) {
+                showToast('Error updating user status', 'error');
+            } finally {
+                toggleBtn.disabled = false;
+                toggleBtn.textContent = selectedUser.isActive ? 'Deactivate User' : 'Activate User';
+            }
+        }
+
+        // Open booking modal
+        function openBookingModal(booking) {
+            document.getElementById('booking-details').innerHTML = `
+                <div class="grid grid-2">
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Booking ID</p>
+                        <p style="font-weight: 600;">#${booking.id}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Status</p>
+                        <p><span class="badge ${getBookingStatusClass(booking.status)}">${booking.status}</span></p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Customer</p>
+                        <p style="font-weight: 600;">${booking.customerName}</p>
+                        <p style="font-size: 0.875rem; color: var(--text-secondary);">${booking.customerEmail}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Provider</p>
+                        <p style="font-weight: 600;">${booking.providerBusinessName || booking.providerName}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Service Type</p>
+                        <p style="font-weight: 600;">${booking.serviceType}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Service Date</p>
+                        <p style="font-weight: 600;">${formatDate(booking.serviceDate)} ${booking.time}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Location</p>
+                        <p style="font-weight: 600;">${booking.location}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Service Charge</p>
+                        <p style="font-weight: 600; color: var(--primary-color);">${formatCurrency(booking.serviceCharge)}</p>
+                    </div>
+                    <div style="grid-column: 1 / -1;">
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Description</p>
+                        <p>${booking.description || 'N/A'}</p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Payment Status</p>
+                        <p><span class="badge ${getPaymentStatusClass(booking.paymentStatus)}">${booking.paymentStatus}</span></p>
+                    </div>
+                    <div>
+                        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-bottom: 0.25rem;">Created Date</p>
+                        <p style="font-weight: 600;">${formatDate(booking.createdAt)}</p>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('booking-modal').classList.add('active');
+        }
+
+        // Close booking modal
+        function closeBookingModal() {
+            document.getElementById('booking-modal').classList.remove('active');
+        }
+
+        // Helper function for role badge class
+        function getRoleBadgeClass(role) {
+            switch(role) {
+                case 'ADMIN': return 'badge-danger';
+                case 'PROVIDER': return 'badge-success';
+                case 'CUSTOMER': return 'badge-primary';
+                default: return '';
+            }
+        }
+
+        // Initialize on page load
+        initializePage();
+
+        // Auto-refresh every 60 seconds
+        setInterval(() => {
+            loadStats();
+            loadNotificationCount();
+        }, 60000);
+    </script>
+</body>
+</html>

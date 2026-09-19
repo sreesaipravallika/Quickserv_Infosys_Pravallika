@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Booking API Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            background: #f9f9f9;
+            border-left: 4px solid #2196F3;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        button.secondary {
+            background: #2196F3;
+        }
+        button.secondary:hover {
+            background: #0b7dda;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e8f5e9;
+            border-radius: 5px;
+            white-space: pre-wrap;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .error {
+            background: #ffebee;
+            color: #c62828;
+        }
+        .info {
+            background: #e3f2fd;
+            color: #1565c0;
+        }
+        label {
+            font-weight: bold;
+            display: block;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 Booking API Test Tool</h1>
+        
+        <div class="section">
+            <h3>Step 1: Set Your Token</h3>
+            <label for="token">Authorization Token:</label>
+            <input type="text" id="token" placeholder="Paste your token here (from localStorage: qs_token)">
+            <button onclick="loadTokenFromStorage()">Load from localStorage</button>
+            <p style="font-size: 12px; color: #666;">
+                Open browser console (F12) and type: <code>localStorage.getItem('qs_token')</code>
+            </p>
+        </div>
+
+        <div class="section">
+            <h3>Step 2: Test Endpoints</h3>
+            <button onclick="testCreateBooking()">✅ Create Test Booking</button>
+            <button onclick="testGetBookings()" class="secondary">📋 Get My Bookings</button>
+            <button onclick="testDebugBookings()" class="secondary">🔍 Debug All Bookings</button>
+        </div>
+
+        <div class="section">
+            <h3>Step 3: Create Custom Booking</h3>
+            <label for="serviceType">Service Type:</label>
+            <input type="text" id="serviceType" value="Haircut & Beard Trim">
+            
+            <label for="location">Location:</label>
+            <input type="text" id="location" value="123 Main Street, Bangalore">
+            
+            <label for="date">Date:</label>
+            <input type="date" id="date">
+            
+            <label for="time">Time Slot:</label>
+            <select id="time" style="width: 100%; padding: 10px; margin: 10px 0;">
+                <option value="Morning (9 AM - 12 PM)">Morning (9 AM - 12 PM)</option>
+                <option value="Afternoon (12 PM - 3 PM)">Afternoon (12 PM - 3 PM)</option>
+                <option value="Evening (3 PM - 6 PM)">Evening (3 PM - 6 PM)</option>
+                <option value="Night (6 PM - 9 PM)">Night (6 PM - 9 PM)</option>
+            </select>
+            
+            <label for="price">Price:</label>
+            <input type="number" id="price" value="299">
+            
+            <button onclick="createCustomBooking()">🚀 Create Custom Booking</button>
+        </div>
+
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8080/api';
+        
+        function loadTokenFromStorage() {
+            const token = localStorage.getItem('qs_token');
+            if (token) {
+                document.getElementById('token').value = token;
+                showResult('✅ Token loaded from localStorage', 'info');
+            } else {
+                showResult('❌ No token found in localStorage. Please login first.', 'error');
+            }
+        }
+
+        function getToken() {
+            const token = document.getElementById('token').value.trim();
+            if (!token) {
+                showResult('❌ Please enter your authorization token first!', 'error');
+                return null;
+            }
+            return token;
+        }
+
+        function showResult(message, type = 'success') {
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'result ' + (type === 'error' ? 'error' : type === 'info' ? 'info' : '');
+            resultDiv.textContent = message;
+        }
+
+        async function testCreateBooking() {
+            const token = getToken();
+            if (!token) return;
+
+            showResult('⏳ Creating test booking...', 'info');
+
+            try {
+                const response = await fetch(`${API_BASE}/test-booking`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showResult(`✅ SUCCESS!\n\nBooking Created:\n${JSON.stringify(data, null, 2)}\n\nTotal Bookings in Database: ${data.totalBookings}`);
+                } else {
+                    showResult(`❌ FAILED!\n\nStatus: ${response.status}\nError: ${JSON.stringify(data, null, 2)}`, 'error');
+                }
+            } catch (error) {
+                showResult(`💥 ERROR!\n\n${error.message}\n\nMake sure the backend server is running on port 8080.`, 'error');
+            }
+        }
+
+        async function testGetBookings() {
+            const token = getToken();
+            if (!token) return;
+
+            showResult('⏳ Fetching bookings...', 'info');
+
+            try {
+                const response = await fetch(`${API_BASE}/bookings`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showResult(`✅ SUCCESS!\n\nYour Bookings (${Array.isArray(data) ? data.length : 0}):\n${JSON.stringify(data, null, 2)}`);
+                } else {
+                    showResult(`❌ FAILED!\n\nStatus: ${response.status}\nError: ${JSON.stringify(data, null, 2)}`, 'error');
+                }
+            } catch (error) {
+                showResult(`💥 ERROR!\n\n${error.message}`, 'error');
+            }
+        }
+
+        async function testDebugBookings() {
+            const token = getToken();
+            if (!token) return;
+
+            showResult('⏳ Fetching debug info...', 'info');
+
+            try {
+                const response = await fetch(`${API_BASE}/debug/bookings`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showResult(`🔍 DEBUG INFO:\n\nTotal Bookings: ${data.totalBookings}\nNext Booking ID: ${data.nextBookingId}\n\nAll Bookings:\n${JSON.stringify(data.bookings, null, 2)}`);
+                } else {
+                    showResult(`❌ FAILED!\n\nStatus: ${response.status}\nError: ${JSON.stringify(data, null, 2)}`, 'error');
+                }
+            } catch (error) {
+                showResult(`💥 ERROR!\n\n${error.message}`, 'error');
+            }
+        }
+
+        async function createCustomBooking() {
+            const token = getToken();
+            if (!token) return;
+
+            const bookingData = {
+                serviceType: document.getElementById('serviceType').value,
+                location: document.getElementById('location').value,
+                date: document.getElementById('date').value,
+                time: document.getElementById('time').value,
+                price: parseInt(document.getElementById('price').value),
+                description: 'Custom booking from test tool'
+            };
+
+            if (!bookingData.date) {
+                showResult('❌ Please select a date!', 'error');
+                return;
+            }
+
+            showResult('⏳ Creating custom booking...', 'info');
+
+            try {
+                const response = await fetch(`${API_BASE}/bookings`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(bookingData)
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showResult(`✅ SUCCESS!\n\nBooking Created:\n${JSON.stringify(data, null, 2)}\n\nYou can now check "My Bookings" in the dashboard!`);
+                } else {
+                    showResult(`❌ FAILED!\n\nStatus: ${response.status}\nError: ${JSON.stringify(data, null, 2)}`, 'error');
+                }
+            } catch (error) {
+                showResult(`💥 ERROR!\n\n${error.message}`, 'error');
+            }
+        }
+
+        // Set today's date as default
+        document.getElementById('date').valueAsDate = new Date();
+        
+        // Try to load token automatically
+        window.addEventListener('load', () => {
+            const token = localStorage.getItem('qs_token');
+            if (token) {
+                document.getElementById('token').value = token;
+            }
+        });
+    </script>
+</body>
+</html>

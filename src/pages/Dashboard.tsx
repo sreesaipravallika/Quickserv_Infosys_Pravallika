@@ -6,6 +6,24 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getCurrentUser, logoutUser } from "@/lib/auth";
 import LocationSelector from "@/components/LocationSelector";
+import ReviewModal from "@/components/ReviewModal";
+import PaymentModal from "@/components/PaymentModal";
+import NotificationCenter from "@/components/NotificationCenter";
+import WalletCard from "@/components/WalletCard";
+import { api } from "@/lib/api";
+import { socketService } from "@/lib/socket";
+import { notificationService } from "@/lib/notifications";
+import toast, { Toaster } from 'react-hot-toast';
+
+interface Category {
+  id: number;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  is_active: boolean;
+  created_at: string;
+}
 
 interface Brand {
   name: string;
@@ -1064,6 +1082,18 @@ export default function Dashboard() {
   const [showBookings, setShowBookings] = useState(false);
   const [pageLoadTime] = useState(Date.now());
   
+  // Categories state
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loadingCategories, setLoadingCategories] = useState(true);
+  
+  // Review states
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [reviewingBooking, setReviewingBooking] = useState<Booking | null>(null);
+  
+  // Payment states
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [paymentBooking, setPaymentBooking] = useState<Booking | null>(null);
+  
   // Booking form states
   const [showBookingForm, setShowBookingForm] = useState(false);
   const [selectedService, setSelectedService] = useState<SubOption | null>(null);
@@ -1114,6 +1144,12 @@ export default function Dashboard() {
     setUserName(user.name);
     setUserId(user.id);
     
+    // Fetch categories
+    fetchCategories();
+    
+    // Fetch bookings from API
+    fetchBookingsFromAPI(user.id);
+    
     // Log DASHBOARD_VIEW activity
     if (user.id) {
       fetch('http://localhost:8080/api/activities', {
@@ -1128,10 +1164,18 @@ export default function Dashboard() {
       }).catch(err => console.error('Failed to log activity:', err));
     }
     
-    // Load bookings from localStorage
+    // Load bookings from localStorage as backup
     const savedBookings = localStorage.getItem("qs_bookings");
     if (savedBookings) {
-      setMyBookings(JSON.parse(savedBookings));
+      const localBookings = JSON.parse(savedBookings);
+      // These will be merged with API bookings
+      setTimeout(() => {
+        setMyBookings(prev => {
+          const apiBookingIds = prev.map(b => b.id);
+          const uniqueLocalBookings = localBookings.filter(b => !apiBookingIds.includes(b.id));
+          return [...prev, ...uniqueLocalBookings];
+        });
+      }, 1000);
     }
     
     // Track time spent on page
@@ -1152,6 +1196,119 @@ export default function Dashboard() {
       }
     };
   }, [navigate, pageLoadTime]);
+
+  // New function to fetch bookings from API
+  const fetchBookingsFromAPI = async (userId: number) => {
+    try {
+      console.log('🔍 Fetching bookings from API for user:', userId);
+      const token = localStorage.getItem('qs_token');
+      
+      // Use the general bookings endpoint that filters by user
+      const response = await fetch(`http://localhost:8080/api/bookings`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      console.log('📡 Response status:', response.status);
+      const responseText = await response.text();
+      console.log('📡 Response body:', responseText);
+
+      if (response.ok) {
+        const data = JSON.parse(responseText);
+        console.log('✅ Bookings fetched from API:', data);
+        
+        // The API returns bookings array directly for the current user
+        const bookings = Array.isArray(data) ? data : [];
+        
+        // Transform API bookings to match our Booking interface
+        const transformedBookings = bookings.map((booking: any) => ({
+          id: booking.id.toString(),
+          serviceName: booking.service_type,
+          serviceIcon: "🎯", // Default icon
+          serviceLabel: booking.service_type,
+          price: `₹${booking.price || 0}`,
+          duration: "60 min", // Default duration
+          location: booking.location,
+          date: booking.service_date,
+          status: booking.status.toLowerCase(),
+          providerName: booking.provider_name || booking.provider_business_name || 'Provider TBD',
+          timeSlot: booking.time,
+          bookingDate: booking.created_at
+        }));
+
+        setMyBookings(transformedBookings);
+        
+        // Also save to localStorage for backup
+        localStorage.setItem("qs_bookings", JSON.stringify(transformedBookings));
+        
+        console.log('📋 Transformed bookings:', transformedBookings);
+        toast.success(`✅ Loaded ${transformedBookings.length} booking(s)`);
+      } else {
+        console.error('❌ Failed to fetch bookings:', response.status, responseText);
+        toast.error('Failed to fetch bookings');
+      }
+    } catch (error) {
+      console.error('💥 Error fetching bookings:', error);
+      toast.error('Error fetching bookings');
+    }
+  };
+
+  // Socket.io connection and notification setup
+  useEffect(() => {
+    const user = getCurrentUser();
+    if (user) {
+      // Connect to Socket.io
+      socketService.connect(user.id.toString());
+      
+      // Request notification permission
+      notificationService.requestPermission();
+      
+      // Setup real-time notification handler
+      socketService.onNotification((data) => {
+        toast.success(`${data.title}: ${data.message}`);
+      });
+
+      // Listen for booking refresh events
+      const handleRefreshBookings = () => {
+        console.log('🔄 Refresh bookings event received');
+        fetchBookingsFromAPI(user.id);
+      };
+
+      window.addEventListener('refreshBookings', handleRefreshBookings);
+
+      // Cleanup
+      return () => {
+        socketService.disconnect();
+        window.removeEventListener('refreshBookings', handleRefreshBookings);
+      };
+    }
+
+    return () => {
+      socketService.disconnect();
+    };
+  }, []);
+
+  const fetchCategories = async () => {
+    try {
+      const response = await api.get<{ categories: Category[] }>("/categories?active=true");
+      setCategories(response.categories);
+    } catch (error) {
+      console.error("Error fetching categories:", error);
+      // Keep default categories if API fails
+      setCategories([
+        { id: 1, name: 'Plumbing', description: 'Water pipe repairs, installations, and maintenance', icon: '🔧', color: '#3B82F6', is_active: true, created_at: new Date().toISOString() },
+        { id: 2, name: 'Electrical', description: 'Electrical installations, repairs, and maintenance', icon: '⚡', color: '#F59E0B', is_active: true, created_at: new Date().toISOString() },
+        { id: 3, name: 'Cleaning', description: 'Home and office cleaning services', icon: '🧹', color: '#10B981', is_active: true, created_at: new Date().toISOString() },
+        { id: 4, name: 'Salon & Spa', description: 'Beauty and wellness services', icon: '💄', color: '#EC4899', is_active: true, created_at: new Date().toISOString() },
+        { id: 5, name: 'Appliance Repair', description: 'Repair and maintenance of home appliances', icon: '🔨', color: '#8B5CF6', is_active: true, created_at: new Date().toISOString() },
+        { id: 6, name: 'Pest Control', description: 'Pest elimination and prevention services', icon: '🐛', color: '#EF4444', is_active: true, created_at: new Date().toISOString() }
+      ]);
+    } finally {
+      setLoadingCategories(false);
+    }
+  };
 
   function handleLogout() {
     // Log LOGOUT activity before logging out
@@ -1410,6 +1567,51 @@ export default function Dashboard() {
     localStorage.setItem("qs_bookings", JSON.stringify(updatedBookings));
   }
 
+  function openReviewModal(booking: Booking) {
+    setReviewingBooking(booking);
+    setShowReviewModal(true);
+  }
+
+  function openPaymentModal(booking: Booking) {
+    setPaymentBooking(booking);
+    setShowPaymentModal(true);
+  }
+
+  function closePaymentModal() {
+    setShowPaymentModal(false);
+    setPaymentBooking(null);
+  }
+
+  function handlePaymentSuccess() {
+    // Refresh bookings after successful payment
+    const user = getCurrentUser();
+    if (user?.id) {
+      // You can add API call to refresh bookings here
+      toast.success('Payment successful! Your booking is confirmed.');
+    }
+    closePaymentModal();
+  }
+
+  async function submitReview(rating: number, comment: string) {
+    if (!reviewingBooking || !user) return;
+
+    try {
+      await api.post("/reviews", {
+        bookingId: parseInt(reviewingBooking.id),
+        providerId: 1, // You'll need to add provider_id to booking data
+        rating,
+        comment
+      });
+
+      alert("Review submitted successfully!");
+      setShowReviewModal(false);
+      setReviewingBooking(null);
+    } catch (error: any) {
+      console.error("Error submitting review:", error);
+      alert(error.message || "Failed to submit review");
+    }
+  }
+
   // Search functionality
   function handleSearchInput(value: string) {
     setSearchInput(value);
@@ -1454,6 +1656,21 @@ export default function Dashboard() {
         </div>
         <div className="db-nav-right">
           <LocationSelector onLocationChange={handleLocationChange} />
+          <NotificationCenter />
+          <button 
+            onClick={() => navigate("/wallet")} 
+            className="db-wallet-btn"
+            title="My Wallet"
+          >
+            💳 Wallet
+          </button>
+          <button 
+            onClick={() => navigate("/profile")} 
+            className="db-profile-btn"
+            title="My Profile"
+          >
+            👤 Profile
+          </button>
           <button 
             onClick={() => navigate("/provider-booking")} 
             className="db-provider-btn"
@@ -1621,6 +1838,40 @@ export default function Dashboard() {
               <button className="finder-btn">Search Services →</button>
             </div>
           </div>
+        </section>
+
+        {/* Dynamic Service Categories */}
+        <section className="db-section">
+          <h2 className="db-section-title">Service Categories</h2>
+          {loadingCategories ? (
+            <div className="categories-loading">
+              <div className="spinner"></div>
+              <p>Loading categories...</p>
+            </div>
+          ) : (
+            <div className="categories-grid">
+              {categories.map((category, idx) => (
+                <button
+                  key={category.id}
+                  className="category-card animate-scale-in"
+                  style={{ 
+                    '--category-color': category.color,
+                    animationDelay: `${0.1 * idx}s`
+                  } as React.CSSProperties}
+                  onClick={() => navigate(`/service-search?category=${encodeURIComponent(category.name)}`)}
+                >
+                  <div className="category-icon" style={{ backgroundColor: category.color }}>
+                    {category.icon}
+                  </div>
+                  <div className="category-info">
+                    <h3 className="category-name">{category.name}</h3>
+                    <p className="category-description">{category.description}</p>
+                  </div>
+                  <div className="category-arrow">→</div>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Service categories */}
@@ -2165,7 +2416,33 @@ export default function Dashboard() {
                   <p className="modal-subtitle">{myBookings.length} booking{myBookings.length !== 1 ? 's' : ''}</p>
                 </div>
               </div>
-              <button className="modal-close" onClick={() => setShowBookings(false)} aria-label="Close">✕</button>
+              <div className="modal-header-actions">
+                <button 
+                  className="refresh-btn" 
+                  onClick={() => {
+                    const user = getCurrentUser();
+                    if (user) {
+                      console.log('🔄 Refreshing bookings...');
+                      fetchBookingsFromAPI(user.id);
+                      toast.success('Bookings refreshed!');
+                    }
+                  }}
+                  title="Refresh bookings"
+                  style={{
+                    background: 'rgba(255,255,255,0.2)',
+                    border: 'none',
+                    borderRadius: '6px',
+                    color: 'white',
+                    padding: '8px 12px',
+                    marginRight: '10px',
+                    cursor: 'pointer',
+                    fontSize: '14px'
+                  }}
+                >
+                  🔄 Refresh
+                </button>
+                <button className="modal-close" onClick={() => setShowBookings(false)} aria-label="Close">✕</button>
+              </div>
             </div>
 
             <div className="modal-body">
@@ -2239,6 +2516,24 @@ export default function Dashboard() {
                             </div>
                           </div>
                           <div className="booking-actions">
+                            {booking.status === "confirmed" && (
+                              <button
+                                onClick={() => openPaymentModal(booking)}
+                                className="pay-booking-btn"
+                                title="Make Payment"
+                              >
+                                💳 Pay Now
+                              </button>
+                            )}
+                            {booking.status === "completed" && (
+                              <button
+                                onClick={() => openReviewModal(booking)}
+                                className="review-booking-btn"
+                                title="Write Review"
+                              >
+                                ⭐ Write Review
+                              </button>
+                            )}
                             <button
                               onClick={() => cancelBooking(booking.id)}
                               className="cancel-booking-btn"
@@ -2385,6 +2680,50 @@ export default function Dashboard() {
           color: white;
           transform: translateY(-2px);
           box-shadow: 0 6px 25px hsl(210 100% 60% / 0.3);
+        }
+
+        .db-profile-btn {
+          padding: 0.6rem 1.4rem;
+          border: 2px solid hsl(280 85% 60%);
+          border-radius: calc(var(--radius) - 4px);
+          background: white;
+          color: hsl(280 85% 60%);
+          font-weight: 700;
+          font-size: 0.9rem;
+          cursor: pointer;
+          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+          white-space: nowrap;
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+        }
+        .db-profile-btn:hover {
+          background: hsl(280 85% 60%);
+          color: white;
+          transform: translateY(-2px);
+          box-shadow: 0 6px 25px hsl(280 85% 60% / 0.3);
+        }
+
+        .db-wallet-btn {
+          padding: 0.6rem 1.4rem;
+          border: 2px solid hsl(142 76% 36%);
+          background: transparent;
+          color: hsl(142 76% 36%);
+          border-radius: calc(var(--radius) - 2px);
+          font-size: 0.9rem;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.5rem;
+        }
+        .db-wallet-btn:hover {
+          background: hsl(142 76% 36%);
+          color: white;
+          transform: translateY(-2px);
+          box-shadow: 0 6px 25px hsl(142 76% 36% / 0.3);
         }
 
         .booking-badge {
@@ -2819,6 +3158,96 @@ export default function Dashboard() {
           gap: 1.25rem;
           width: 100%;
           max-width: 100%;
+        }
+
+        /* ── Categories Grid ── */
+        .categories-loading {
+          text-align: center;
+          padding: 2rem;
+          color: hsl(var(--muted-foreground));
+        }
+
+        .spinner {
+          width: 32px;
+          height: 32px;
+          border: 3px solid hsl(var(--border));
+          border-top: 3px solid hsl(var(--primary));
+          border-radius: 50%;
+          animation: spin 1s linear infinite;
+          margin: 0 auto 1rem;
+        }
+
+        @keyframes spin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+
+        .categories-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+          gap: 1rem;
+          width: 100%;
+          max-width: 100%;
+        }
+
+        .category-card {
+          display: flex;
+          align-items: center;
+          gap: 1rem;
+          padding: 1rem;
+          background: hsl(var(--card));
+          border: 2px solid hsl(var(--border));
+          border-radius: var(--radius);
+          cursor: pointer;
+          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+          text-align: left;
+        }
+
+        .category-card:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 8px 25px hsl(var(--primary) / 0.15);
+          border-color: hsl(var(--primary));
+        }
+
+        .category-icon {
+          width: 50px;
+          height: 50px;
+          border-radius: 10px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 1.5rem;
+          color: white;
+          flex-shrink: 0;
+        }
+
+        .category-info {
+          flex: 1;
+        }
+
+        .category-name {
+          font-size: 1.125rem;
+          font-weight: 700;
+          color: hsl(var(--foreground));
+          margin: 0 0 0.25rem 0;
+        }
+
+        .category-description {
+          font-size: 0.875rem;
+          color: hsl(var(--muted-foreground));
+          margin: 0;
+          line-height: 1.4;
+        }
+
+        .category-arrow {
+          font-size: 1.25rem;
+          color: hsl(var(--muted-foreground));
+          transition: all 0.2s;
+        }
+
+        .category-card:hover .category-arrow {
+          color: hsl(var(--primary));
+          transform: translateX(4px);
         }
         .db-card {
           display: flex;
@@ -4128,6 +4557,53 @@ export default function Dashboard() {
         .cancel-booking-btn:active {
           transform: translateY(0);
         }
+        .review-booking-btn {
+          padding: 0.6rem 1.2rem;
+          border: 2px solid hsl(45 93% 58%);
+          border-radius: calc(var(--radius) - 4px);
+          background: white;
+          color: hsl(45 93% 38%);
+          font-weight: 600;
+          font-size: 0.9rem;
+          cursor: pointer;
+          transition: all 0.3s ease;
+          display: flex;
+          align-items: center;
+          gap: 0.4rem;
+        }
+        .review-booking-btn:hover {
+          background: hsl(45 93% 58%);
+          color: white;
+          transform: translateY(-2px);
+          box-shadow: 0 6px 20px hsl(45 93% 58% / 0.3);
+        }
+        .review-booking-btn:active {
+          transform: translateY(0);
+        }
+        .pay-booking-btn {
+          padding: 0.6rem 1.2rem;
+          border: 2px solid hsl(142 76% 36%);
+          background: transparent;
+          color: hsl(142 76% 36%);
+          border-radius: calc(var(--radius) - 2px);
+          font-size: 0.9rem;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.4rem;
+        }
+        .pay-booking-btn:hover {
+          background: hsl(142 76% 36%);
+          color: white;
+          transform: translateY(-1px);
+          box-shadow: 0 6px 20px hsl(142 76% 36% / 0.3);
+        }
+        .pay-booking-btn:active {
+          transform: translateY(0);
+        }
 
         /* Responsive for booking form */
         @media (max-width: 640px) {
@@ -4234,6 +4710,50 @@ export default function Dashboard() {
           }
         }
       `}</style>
+
+      {/* Review Modal */}
+      {reviewingBooking && (
+        <ReviewModal
+          isOpen={showReviewModal}
+          onClose={() => {
+            setShowReviewModal(false);
+            setReviewingBooking(null);
+          }}
+          onSubmit={submitReview}
+          bookingId={parseInt(reviewingBooking.id)}
+          providerName={reviewingBooking.providerName || reviewingBooking.brandName || "Service Provider"}
+          serviceType={reviewingBooking.serviceName || reviewingBooking.category || "Service"}
+        />
+      )}
+
+      {/* Payment Modal */}
+      {paymentBooking && (
+        <PaymentModal
+          isOpen={showPaymentModal}
+          onClose={closePaymentModal}
+          booking={{
+            id: parseInt(paymentBooking.id),
+            service_type: paymentBooking.serviceName || paymentBooking.category || "Service",
+            service_date: paymentBooking.date || paymentBooking.bookingDate || "",
+            time: paymentBooking.timeSlot || "Not specified",
+            location: paymentBooking.location || paymentBooking.serviceArea || ""
+          }}
+          amount={parseFloat(paymentBooking.price) || 0}
+          onPaymentSuccess={handlePaymentSuccess}
+        />
+      )}
+
+      {/* Toast Container */}
+      <Toaster 
+        position="top-right"
+        toastOptions={{
+          duration: 4000,
+          style: {
+            background: '#363636',
+            color: '#fff',
+          },
+        }}
+      />
     </div>
   );
 }

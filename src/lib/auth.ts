@@ -36,6 +36,8 @@ export interface Provider extends BaseUser {
   serviceCategory: string;
   location: string;
   phone: string;
+  experience?: number;
+  serviceCharge?: number;
   isAvailable?: boolean;
 }
 
@@ -219,24 +221,26 @@ export function loginUser(email: string, password: string): User | string {
 
 /** Get the currently logged-in user (null if not logged in) */
 export function getCurrentUser(): User | null {
-  // First check if we have API-stored user data
+  // First check if we have API-stored user data (from database login)
   const apiUserData = localStorage.getItem("qs_user");
   if (apiUserData) {
     try {
       const userData = JSON.parse(apiUserData);
-      // Convert API user data to User format
-      const users = getUsers();
-      const user = users.find((u) => u.email === userData.email);
-      if (user) {
-        // Merge the ID from API data
-        return { ...user, id: userData.id };
-      }
+      // Return a minimal User object from API data
+      return {
+        id: userData.id,
+        name: userData.name,
+        email: userData.email,
+        password: "", // Not needed for display
+        role: userData.role as UserRole,
+        createdAt: new Date().toISOString()
+      } as User;
     } catch {
       // Fall through to session check
     }
   }
   
-  // Fallback to session data
+  // Fallback to session data (for localStorage-only users)
   const sessionData = localStorage.getItem(SESSION_KEY);
   if (!sessionData) return null;
   

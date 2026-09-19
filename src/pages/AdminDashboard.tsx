@@ -165,13 +165,19 @@ export default function AdminDashboard() {
               </div>
             </div>
             
-            {/* Database Console Button */}
-            <div style={{ marginTop: '1.5rem' }}>
+            {/* Admin Actions */}
+            <div style={{ marginTop: '1.5rem', display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+              <button 
+                onClick={() => navigate("/category-management")}
+                className="admin-action-btn"
+              >
+                📂 Manage Categories
+              </button>
               <button 
                 onClick={() => navigate("/database-console")}
                 className="admin-console-btn"
               >
-                🗄️ Open Database Console
+                🗄️ Database Console
               </button>
             </div>
           </div>
@@ -412,7 +418,8 @@ export default function AdminDashboard() {
         }
 
         .admin-console-btn {
-          width: 100%;
+          flex: 1;
+          min-width: 200px;
           padding: 1rem 2rem;
           background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
           color: white;
@@ -428,6 +435,26 @@ export default function AdminDashboard() {
         .admin-console-btn:hover {
           transform: translateY(-3px);
           box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+        }
+
+        .admin-action-btn {
+          flex: 1;
+          min-width: 200px;
+          padding: 1rem 2rem;
+          background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+          color: white;
+          border: none;
+          border-radius: 12px;
+          font-size: 1.1rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.3s;
+          box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
+        }
+
+        .admin-action-btn:hover {
+          transform: translateY(-3px);
+          box-shadow: 0 8px 25px rgba(16, 185, 129, 0.4);
         }
 
         @media (max-width: 768px) {

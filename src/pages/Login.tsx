@@ -17,7 +17,7 @@
  * 4. `useNavigate` from react-router-dom handles page transitions.
  */
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import AuthLayout from "@/components/AuthLayout";
 import AuthInput from "@/components/AuthInput";
@@ -27,14 +27,69 @@ import { loginAPI, storeAuthData } from "@/lib/api";
 export default function Login() {
   const navigate = useNavigate();
 
-  // Form state
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  // Form state - completely fresh
+  const [userEmail, setUserEmail] = useState("");
+  const [userPassword, setUserPassword] = useState("");
 
   // UI state
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [shaking, setShaking] = useState(false);
+
+  // Prevent autofill without interfering with user input
+  useEffect(() => {
+    // Clear state only once on mount
+    setUserEmail("");
+    setUserPassword("");
+    
+    // Clear any potential localStorage values
+    localStorage.removeItem('loginEmail');
+    localStorage.removeItem('savedEmail');
+    
+    // Clear autofill only if user hasn't started typing
+    const clearAutofill = () => {
+      const emailInput = document.getElementById('loginEmailField') as HTMLInputElement;
+      const passwordInput = document.getElementById('loginPasswordField') as HTMLInputElement;
+      
+      // Only clear if the input has a value but our state is empty (indicates autofill)
+      if (emailInput && emailInput.value && !userEmail) {
+        emailInput.value = "";
+      }
+      if (passwordInput && passwordInput.value && !userPassword) {
+        passwordInput.value = "";
+      }
+    };
+
+    // Clear autofill after a short delay, but only once
+    const timer = setTimeout(clearAutofill, 200);
+    
+    return () => clearTimeout(timer);
+  }, []); // Only run once on mount
+
+  // Additional effect to handle autofill that happens after initial load
+  useEffect(() => {
+    const handleAutofillClear = () => {
+      const emailInput = document.getElementById('loginEmailField') as HTMLInputElement;
+      const passwordInput = document.getElementById('loginPasswordField') as HTMLInputElement;
+      
+      // Only clear if there's a mismatch between DOM value and React state
+      if (emailInput && emailInput.value !== userEmail && userEmail === "") {
+        emailInput.value = "";
+      }
+      if (passwordInput && passwordInput.value !== userPassword && userPassword === "") {
+        passwordInput.value = "";
+      }
+    };
+
+    // Check for autofill periodically, but only for the first few seconds
+    const interval = setInterval(handleAutofillClear, 500);
+    const timeout = setTimeout(() => clearInterval(interval), 3000); // Stop after 3 seconds
+
+    return () => {
+      clearInterval(interval);
+      clearTimeout(timeout);
+    };
+  }, [userEmail, userPassword]); // Watch for changes in our state
 
   function triggerShake() {
     setShaking(true);
@@ -47,21 +102,23 @@ export default function Login() {
     setLoading(true);
 
     try {
-      // Call backend API for login - ONLY DATABASE AUTHENTICATION
-      const result = await loginAPI({ email, password });
+      // Use the state variables for login
+      const result = await loginAPI({ email: userEmail, password: userPassword });
 
       if (!result.success || !result.data) {
-        // Login failed - show error
         setError(result.error || "Invalid email or password. Please check your credentials.");
         triggerShake();
         setLoading(false);
         return;
       }
 
-      // Login successful - store authentication data
       storeAuthData(result.data);
       
-      // Log LOGIN activity to database
+      localStorage.setItem("qs_session", JSON.stringify({ 
+        email: result.data.email, 
+        role: result.data.role.toLowerCase() 
+      }));
+      
       try {
         await fetch('http://localhost:8080/api/activities', {
           method: 'POST',
@@ -72,23 +129,14 @@ export default function Login() {
             user: { id: result.data.id },
             activityType: 'LOGIN',
             activityDescription: `User ${result.data.name} logged in as ${result.data.role}`,
-            ipAddress: 'N/A', // Can be enhanced with IP detection
+            ipAddress: 'N/A',
             deviceInfo: navigator.userAgent
           })
         });
       } catch (activityError) {
         console.error('Failed to log activity:', activityError);
-        // Don't block login if activity logging fails
       }
       
-      // Also update localStorage session for backward compatibility
-      const localResult = loginUser(email, password);
-      if (typeof localResult === "string") {
-        // If localStorage doesn't have the user, that's okay - we have database auth
-        console.log("User not in localStorage, but authenticated via database");
-      }
-      
-      // Redirect to appropriate dashboard based on role
       const role = result.data.role.toLowerCase() as "customer" | "provider" | "admin";
       const dashboardRoute = getDashboardRoute(role);
       navigate(dashboardRoute);
@@ -126,26 +174,63 @@ export default function Login() {
         onSubmit={handleSubmit}
         className={`auth-form${shaking ? " animate-shake" : ""}`}
         noValidate
+        autoComplete="off"
       >
-        <AuthInput
-          id="email"
-          label="Email Address"
-          type="email"
-          placeholder="you@example.com"
-          value={email}
-          onChange={setEmail}
-          autoComplete="email"
-        />
+        {/* Hidden honeypot inputs to confuse autofill */}
+        <div style={{position: 'absolute', left: '-9999px', opacity: 0, pointerEvents: 'none'}}>
+          <input type="text" name="fakeusernameremembered" tabIndex={-1} />
+          <input type="password" name="fakepasswordremembered" tabIndex={-1} />
+        </div>
+        
+        <div className="ai-wrap">
+          <label htmlFor="loginEmailField" className="ai-label">Email Address</label>
+          <div className="ai-field-wrap">
+            <input
+              id="loginEmailField"
+              name="userEmail"
+              type="text"
+              placeholder="you@example.com"
+              value={userEmail}
+              onChange={(e) => setUserEmail(e.target.value)}
+              autoComplete="username"
+              className="ai-input"
+              spellCheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              onFocus={(e) => {
+                // Clear any autofilled value when user focuses
+                if (e.target.value && !userEmail) {
+                  e.target.value = "";
+                }
+              }}
+            />
+          </div>
+        </div>
 
-        <AuthInput
-          id="password"
-          label="Password"
-          type="password"
-          placeholder="••••••••"
-          value={password}
-          onChange={setPassword}
-          autoComplete="current-password"
-        />
+        <div className="ai-wrap">
+          <label htmlFor="loginPasswordField" className="ai-label">Password</label>
+          <div className="ai-field-wrap">
+            <input
+              id="loginPasswordField"
+              name="userPassword"
+              type="password"
+              placeholder="••••••••"
+              value={userPassword}
+              onChange={(e) => setUserPassword(e.target.value)}
+              autoComplete="current-password"
+              className="ai-input"
+              spellCheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              onFocus={(e) => {
+                // Clear any autofilled value when user focuses
+                if (e.target.value && !userPassword) {
+                  e.target.value = "";
+                }
+              }}
+            />
+          </div>
+        </div>
 
         <button
           type="submit"
@@ -220,6 +305,46 @@ export default function Login() {
           display: flex;
           flex-direction: column;
           gap: 1.5rem;
+        }
+
+        .ai-wrap { 
+          display: flex; 
+          flex-direction: column; 
+          gap: 0.5rem; 
+        }
+
+        .ai-label {
+          font-size: 0.9rem;
+          font-weight: 700;
+          color: hsl(var(--foreground));
+          letter-spacing: 0.01em;
+        }
+
+        .ai-field-wrap { 
+          position: relative; 
+        }
+
+        .ai-input {
+          width: 100%;
+          padding: 0.85rem 1.1rem;
+          border: 2px solid hsl(var(--border));
+          border-radius: calc(var(--radius) - 2px);
+          font-size: 1rem;
+          background: hsl(var(--background));
+          color: hsl(var(--foreground));
+          outline: none;
+          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+          box-sizing: border-box;
+          font-weight: 500;
+        }
+        .ai-input:focus {
+          border-color: hsl(var(--primary));
+          box-shadow: 0 0 0 4px hsl(var(--primary) / 0.12);
+          transform: translateY(-1px);
+        }
+        .ai-input::placeholder {
+          color: hsl(var(--muted-foreground));
+          opacity: 0.6;
         }
 
         .auth-btn {

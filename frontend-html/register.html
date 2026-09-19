@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - QuickServ</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="auth-container">
+        <div class="auth-card">
+            <div class="auth-header">
+                <h1>QuickServ</h1>
+                <p>Create your account</p>
+            </div>
+
+            <div id="alert-container"></div>
+
+            <!-- Role Selection -->
+            <div class="form-group">
+                <label class="form-label">Register as:</label>
+                <div style="display: flex; gap: 1rem; margin-top: 0.5rem;">
+                    <button type="button" class="btn btn-outline role-btn active" data-role="customer">
+                        Customer
+                    </button>
+                    <button type="button" class="btn btn-outline role-btn" data-role="provider">
+                        Provider
+                    </button>
+                    <button type="button" class="btn btn-outline role-btn" data-role="admin">
+                        Admin
+                    </button>
+                </div>
+            </div>
+
+            <form id="register-form">
+                <!-- Common Fields -->
+                <div class="form-group">
+                    <label class="form-label" for="name">Full Name</label>
+                    <input 
+                        type="text" 
+                        id="name" 
+                        class="form-input" 
+                        placeholder="Enter your full name"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="email">Email Address</label>
+                    <input 
+                        type="email" 
+                        id="email" 
+                        class="form-input" 
+                        placeholder="Enter your email"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="phone">Phone Number</label>
+                    <input 
+                        type="tel" 
+                        id="phone" 
+                        class="form-input" 
+                        placeholder="Enter your phone number"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="password">Password</label>
+                    <input 
+                        type="password" 
+                        id="password" 
+                        class="form-input" 
+                        placeholder="Enter password (min 8 characters)"
+                        required
+                        minlength="8"
+                    >
+                    <small class="form-error" style="display: none;" id="password-hint">
+                        Password must contain uppercase, lowercase, number and special character
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="location">Location</label>
+                    <input 
+                        type="text" 
+                        id="location" 
+                        class="form-input" 
+                        placeholder="Enter your location"
+                        required
+                    >
+                </div>
+
+                <!-- Provider-specific Fields -->
+                <div id="provider-fields" style="display: none;">
+                    <div class="form-group">
+                        <label class="form-label" for="businessName">Business Name</label>
+                        <input 
+                            type="text" 
+                            id="businessName" 
+                            class="form-input" 
+                            placeholder="Enter your business name"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="serviceCategory">Service Category</label>
+                        <select id="serviceCategory" class="form-select">
+                            <option value="">Select a category</option>
+                            <option value="Plumbing">Plumbing</option>
+                            <option value="Electrical">Electrical</option>
+                            <option value="Cleaning">Cleaning</option>
+                            <option value="Carpentry">Carpentry</option>
+                            <option value="Painting">Painting</option>
+                            <option value="AC Repair">AC Repair</option>
+                            <option value="Appliance Repair">Appliance Repair</option>
+                            <option value="Home Cleaning">Home Cleaning</option>
+                            <option value="Pest Control">Pest Control</option>
+                            <option value="Moving">Moving & Packing</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="experience">Years of Experience</label>
+                        <input 
+                            type="number" 
+                            id="experience" 
+                            class="form-input" 
+                            placeholder="Enter years of experience"
+                            min="0"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="serviceCharge">Service Charge (₹)</label>
+                        <input 
+                            type="number" 
+                            id="serviceCharge" 
+                            class="form-input" 
+                            placeholder="Enter service charge"
+                            min="0"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="description">Description</label>
+                        <textarea 
+                            id="description" 
+                            class="form-textarea" 
+                            placeholder="Brief description of your services"
+                        ></textarea>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%;" id="register-btn">
+                    Register
+                </button>
+            </form>
+
+            <div class="auth-footer">
+                <p>Already have an account? <a href="login.html">Login here</a></p>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script>
+        // Check if already logged in
+        if (auth.isLoggedIn()) {
+            auth.redirectToDashboard();
+        }
+
+        const registerForm = document.getElementById('register-form');
+        const registerBtn = document.getElementById('register-btn');
+        const alertContainer = document.getElementById('alert-container');
+        const providerFields = document.getElementById('provider-fields');
+        const roleButtons = document.querySelectorAll('.role-btn');
+        const passwordInput = document.getElementById('password');
+        const passwordHint = document.getElementById('password-hint');
+
+        let selectedRole = 'customer';
+
+        // Role selection
+        roleButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                roleButtons.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                selectedRole = btn.dataset.role;
+
+                // Show/hide provider fields
+                if (selectedRole === 'provider') {
+                    providerFields.style.display = 'block';
+                    // Make provider fields required
+                    document.getElementById('businessName').required = true;
+                    document.getElementById('serviceCategory').required = true;
+                } else {
+                    providerFields.style.display = 'none';
+                    // Make provider fields optional
+                    document.getElementById('businessName').required = false;
+                    document.getElementById('serviceCategory').required = false;
+                }
+            });
+        });
+
+        // Password validation hint
+        passwordInput.addEventListener('input', () => {
+            const password = passwordInput.value;
+            const hasUpperCase = /[A-Z]/.test(password);
+            const hasLowerCase = /[a-z]/.test(password);
+            const hasNumber = /\d/.test(password);
+            const hasSpecialChar = /[@$!%*?&]/.test(password);
+
+            if (password.length > 0 && (!hasUpperCase || !hasLowerCase || !hasNumber || !hasSpecialChar)) {
+                passwordHint.style.display = 'block';
+            } else {
+                passwordHint.style.display = 'none';
+            }
+        });
+
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            // Validate password
+            const password = document.getElementById('password').value;
+            if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/.test(password)) {
+                showAlert('Password must contain at least 8 characters with uppercase, lowercase, number and special character', 'error');
+                return;
+            }
+
+            // Gather form data
+            const userData = {
+                name: document.getElementById('name').value,
+                email: document.getElementById('email').value,
+                phone: document.getElementById('phone').value,
+                password: password,
+                location: document.getElementById('location').value
+            };
+
+            // Add provider-specific fields
+            if (selectedRole === 'provider') {
+                userData.businessName = document.getElementById('businessName').value;
+                userData.serviceCategory = document.getElementById('serviceCategory').value;
+                userData.experience = parseInt(document.getElementById('experience').value) || 0;
+                userData.serviceCharge = parseFloat(document.getElementById('serviceCharge').value) || 0;
+                userData.description = document.getElementById('description').value;
+            }
+
+            // Disable button
+            registerBtn.disabled = true;
+            registerBtn.textContent = 'Registering...';
+
+            try {
+                let response;
+                
+                switch (selectedRole) {
+                    case 'customer':
+                        response = await api.registerCustomer(userData);
+                        break;
+                    case 'provider':
+                        response = await api.registerProvider(userData);
+                        break;
+                    case 'admin':
+                        response = await api.registerAdmin(userData);
+                        break;
+                }
+
+                if (response.success) {
+                    // Save auth data
+                    auth.saveAuth(response.data.token, response.data.user);
+                    
+                    // Show success message
+                    showAlert('Registration successful! Redirecting...', 'success');
+                    
+                    // Redirect after a short delay
+                    setTimeout(() => {
+                        auth.redirectToDashboard();
+                    }, 1000);
+                } else {
+                    showAlert(response.message || 'Registration failed', 'error');
+                    registerBtn.disabled = false;
+                    registerBtn.textContent = 'Register';
+                }
+            } catch (error) {
+                showAlert(error.message || 'Registration failed', 'error');
+                registerBtn.disabled = false;
+                registerBtn.textContent = 'Register';
+            }
+        });
+
+        function showAlert(message, type) {
+            alertContainer.innerHTML = `
+                <div class="alert alert-${type}">
+                    ${message}
+                </div>
+            `;
+        }
+    </script>
+</body>
+</html>

@@ -58,6 +58,10 @@ export default function Register() {
   const [businessName, setBusinessName] = useState("");
   const [serviceCategories, setServiceCategories] = useState<string[]>([]);
   const [locations, setLocations] = useState<string[]>([]);
+  const [experience, setExperience] = useState("");
+  const [serviceCharge, setServiceCharge] = useState("");
+  const [certifications, setCertifications] = useState("");
+  const [portfolioImages, setPortfolioImages] = useState("");
   
   // Temporary input fields for adding services and locations
   const [tempService, setTempService] = useState("");
@@ -76,6 +80,10 @@ export default function Register() {
     businessName: "", 
     serviceCategories: "", 
     locations: "", 
+    experience: "",
+    serviceCharge: "",
+    certifications: "",
+    portfolioImages: "",
     adminKey: "" 
   });
   const [banner, setBanner] = useState<{ type: "success" | "error"; msg: string } | null>(null);
@@ -85,7 +93,7 @@ export default function Register() {
   const pwdScore = passwordStrength(password);
 
   function validate() {
-    const e = { name: "", email: "", password: "", confirm: "", phone: "", location: "", businessName: "", serviceCategories: "", locations: "", adminKey: "" };
+    const e = { name: "", email: "", password: "", confirm: "", phone: "", location: "", businessName: "", serviceCategories: "", locations: "", experience: "", serviceCharge: "", certifications: "", portfolioImages: "", adminKey: "" };
     
     // Common validations
     if (!name.trim()) e.name = "Full name is required.";
@@ -109,6 +117,8 @@ export default function Register() {
       if (serviceCategories.length === 0) e.serviceCategories = "Add at least one service category.";
       if (locations.length === 0) e.locations = "Add at least one service location.";
       if (!phone.trim()) e.phone = "Phone number is required.";
+      if (experience && isNaN(Number(experience))) e.experience = "Experience must be a number.";
+      if (serviceCharge && isNaN(Number(serviceCharge))) e.serviceCharge = "Service charge must be a number.";
     } else if (role === "admin") {
       if (!adminKey.trim()) e.adminKey = "Admin key is required.";
     }
@@ -152,6 +162,10 @@ export default function Register() {
           location: locations.join(", "), // Join array to string for backend
           phone,
           password,
+          experience: experience ? Number(experience) : undefined,
+          serviceCharge: serviceCharge ? Number(serviceCharge) : undefined,
+          certifications: certifications || undefined,
+          portfolioImages: portfolioImages || undefined,
         });
         // Also store in localStorage for backward compatibility
         registerProvider(name, businessName, serviceCategories.join(", "), locations.join(", "), email, phone, password);
@@ -454,6 +468,42 @@ export default function Register() {
               onChange={setPhone}
               error={errors.phone}
               autoComplete="tel"
+            />
+
+            <AuthInput
+              id="experience"
+              label="Years of Experience (Optional)"
+              placeholder="e.g., 5"
+              value={experience}
+              onChange={setExperience}
+              error={errors.experience}
+            />
+
+            <AuthInput
+              id="serviceCharge"
+              label="Service Charge (₹) (Optional)"
+              placeholder="e.g., 500"
+              value={serviceCharge}
+              onChange={setServiceCharge}
+              error={errors.serviceCharge}
+            />
+
+            <AuthInput
+              id="certifications"
+              label="Professional Certifications (Optional)"
+              placeholder="e.g., Licensed Plumber, Certified Electrician"
+              value={certifications}
+              onChange={setCertifications}
+              error={errors.certifications}
+            />
+
+            <AuthInput
+              id="portfolioImages"
+              label="Portfolio Image URLs (Optional)"
+              placeholder="e.g., https://example.com/image1.jpg, https://example.com/image2.jpg"
+              value={portfolioImages}
+              onChange={setPortfolioImages}
+              error={errors.portfolioImages}
             />
           </>
         )}

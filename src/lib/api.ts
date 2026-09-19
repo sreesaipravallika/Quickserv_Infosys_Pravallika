@@ -37,6 +37,10 @@ export interface ProviderRegistrationData {
   location: string;
   phone: string;
   password: string;
+  experience?: number;
+  serviceCharge?: number;
+  certifications?: string;
+  portfolioImages?: string;
 }
 
 export interface AdminRegistrationData {

@@ -3,6 +3,8 @@ import { getCurrentUser, logoutUser, type Provider } from "@/lib/auth";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import LocationSelector from "@/components/LocationSelector";
+import ReviewsList from "@/components/ReviewsList";
+import RatingSummary from "@/components/RatingSummary";
 
 // Service category theme configuration
 const SERVICE_THEMES: Record<string, { color: string; gradient: string; image: string; icon: string }> = {
@@ -93,6 +95,9 @@ export default function ProviderDashboard() {
   const [showServiceModal, setShowServiceModal] = useState(false);
   const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [ratingData, setRatingData] = useState<any>(null);
+  const [showReviews, setShowReviews] = useState(false);
 
   useEffect(() => {
     const user = getCurrentUser();
@@ -263,6 +268,24 @@ export default function ProviderDashboard() {
                 <div className="provider-info-value">{provider.phone}</div>
               </div>
             </div>
+            {provider.experience && (
+              <div className="provider-info-card" style={{ borderLeft: `4px solid ${theme.color}` }}>
+                <div className="provider-info-icon" style={{ background: `${theme.color}15`, color: theme.color }}>⭐</div>
+                <div className="provider-info-content">
+                  <div className="provider-info-label">Experience</div>
+                  <div className="provider-info-value">{provider.experience} years</div>
+                </div>
+              </div>
+            )}
+            {provider.serviceCharge && (
+              <div className="provider-info-card" style={{ borderLeft: `4px solid ${theme.color}` }}>
+                <div className="provider-info-icon" style={{ background: `${theme.color}15`, color: theme.color }}>💰</div>
+                <div className="provider-info-content">
+                  <div className="provider-info-label">Service Charge</div>
+                  <div className="provider-info-value">₹{provider.serviceCharge}</div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Stats Cards */}
